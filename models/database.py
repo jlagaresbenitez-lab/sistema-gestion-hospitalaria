@@ -15,12 +15,42 @@ class DatabaseConnection:
                 port=Config.DB_PORT,
                 user=Config.DB_USER,
                 password=Config.DB_PASSWORD,
-                database=Config.DB_NAME
+                database=Config.DB_NAME,
+                connection_timeout=5
             )
         except Error as exc:
             raise BaseDatosError(
                 f"No se pudo conectar a MySQL: {exc}"
             ) from exc
+
+    def ejecutar_transaccion(self, operacion):
+        conexion = None
+        cursor = None
+
+        try:
+            conexion = self.conectar()
+            conexion.start_transaction()
+            cursor = conexion.cursor(dictionary=True)
+
+            resultado = operacion(cursor)
+
+            conexion.commit()
+            return resultado
+
+        except Exception as exc:
+            if conexion and conexion.is_connected():
+                conexion.rollback()
+
+            raise BaseDatosError(
+                f"Error en la transacción: {exc}"
+            ) from exc
+
+        finally:
+            if cursor:
+                cursor.close()
+
+            if conexion and conexion.is_connected():
+                conexion.close()
 
     def ejecutar_sp(self, nombre_sp, parametros=()):
         conexion = None

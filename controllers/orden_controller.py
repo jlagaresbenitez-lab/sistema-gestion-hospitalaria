@@ -2,40 +2,11 @@
 from models.modelos_7 import OrdenModelo
 from controllers.base_controller import BaseController
 
-try:
-    from models.orden import Orden
-except ImportError:
-    Orden = None
-
 
 class OrdenController(BaseController):
 
     def __init__(self):
         super().__init__(OrdenModelo())
-
-    def _crear(self, paciente, medico, tipo, estado, observacion, id_val=None):
-        datos = {
-            "id_paciente": paciente,
-            "id_medico": medico,
-            "tipo_orden": tipo,
-            "estado": estado,
-            "observacion": observacion
-        }
-
-        if id_val is not None:
-            datos["id_orden"] = id_val
-
-        if Orden is not None:
-            return Orden(
-                paciente,
-                medico,
-                tipo,
-                estado,
-                observacion,
-                **({"id_orden": id_val} if id_val is not None else {})
-            )
-
-        return datos
 
     def obtener(self, id_val):
         try:
@@ -47,20 +18,50 @@ class OrdenController(BaseController):
     def insertar(self, id_paciente, id_medico, tipo_orden="Médica",
                  estado="Pendiente", observacion=""):
         try:
-            dato = self._crear(
-                id_paciente, id_medico, tipo_orden, estado, observacion
-            )
+            dato = {
+                "id_paciente": id_paciente,
+                "id_medico": id_medico,
+                "tipo_orden": tipo_orden,
+                "estado": estado,
+                "observacion": observacion
+            }
             nuevo_id = self.modelo.insertar(dato)
+            dato["id_orden"] = nuevo_id
             return True, [dato], f"Orden creada. ID: {nuevo_id}"
         except Exception as e:
             return False, [], str(e)
 
-    def actualizar(self, id_val, id_paciente, id_medico, tipo_orden="Médica",
-                   estado="Pendiente", observacion=""):
+    def insertar_con_detalles(self, id_paciente, id_medico, detalles,
+                              tipo_orden="Médica", estado="Pendiente",
+                              observacion=""):
         try:
-            dato = self._crear(
-                id_paciente, id_medico, tipo_orden, estado, observacion, id_val
-            )
+            orden = {
+                "id_paciente": id_paciente,
+                "id_medico": id_medico,
+                "tipo_orden": tipo_orden,
+                "estado": estado,
+                "observacion": observacion
+            }
+
+            nuevo_id = self.modelo.registrar_con_detalles(orden, detalles)
+            orden["id_orden"] = nuevo_id
+
+            return True, [orden], f"Orden y detalles registrados. ID: {nuevo_id}"
+        except Exception as e:
+            return False, [], str(e)
+
+    def actualizar(self, id_val, id_paciente, id_medico,
+                   tipo_orden="Médica", estado="Pendiente",
+                   observacion=""):
+        try:
+            dato = {
+                "id_orden": id_val,
+                "id_paciente": id_paciente,
+                "id_medico": id_medico,
+                "tipo_orden": tipo_orden,
+                "estado": estado,
+                "observacion": observacion
+            }
             self.modelo.actualizar(dato)
             return True, [dato], "Orden actualizada."
         except Exception as e:
