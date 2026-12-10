@@ -1,6 +1,6 @@
 
 from models.modelos_7 import CitaModelo
-from utils.exceptions import ErrorApp
+from controllers.base_controller import BaseController
 
 try:
     from models.cita import Cita
@@ -8,136 +8,68 @@ except ImportError:
     Cita = None
 
 
-def _construir_cita(
-    id_paciente,
-    id_medico,
-    id_consultorio,
-    motivo,
-    id_cita=None
-):
-    if Cita is not None:
-        if id_cita is None:
-            return Cita(
-                id_paciente,
-                id_medico,
-                id_consultorio,
-                motivo
-            )
-
-        return Cita(
-            id_paciente,
-            id_medico,
-            id_consultorio,
-            motivo,
-            id_cita=id_cita
-        )
-
-    data = {
-        "id_paciente": id_paciente,
-        "id_medico": id_medico,
-        "id_consultorio": id_consultorio,
-        "motivo": motivo
-    }
-
-    if id_cita is not None:
-        data["id_cita"] = id_cita
-
-    return data
-
-
-class CitaController:
-    """Controlador del módulo Citas."""
+class CitaController(BaseController):
 
     def __init__(self):
-        self.modelo = CitaModelo()
+        super().__init__(CitaModelo())
 
-    def listar(self):
-        try:
-            return True, self.modelo.listar(), "Citas listadas."
-        except ErrorApp as e:
-            return False, [], str(e)
+    def _crear_cita(self, paciente, medico, consultorio, motivo, id_cita=None):
+        datos = {
+            "id_paciente": paciente,
+            "id_medico": medico,
+            "id_consultorio": consultorio,
+            "motivo": motivo
+        }
+
+        if id_cita is not None:
+            datos["id_cita"] = id_cita
+
+        if Cita is not None:
+            return Cita(
+                paciente,
+                medico,
+                consultorio,
+                motivo,
+                **({"id_cita": id_cita} if id_cita is not None else {})
+            )
+
+        return datos
 
     def obtener(self, id_val):
         try:
             dato = self.modelo.obtener(id_val)
-            return True, [dato] if dato else [], "Consulta por ID lista."
-        except ErrorApp as e:
+            return True, [dato] if dato else [], "Consulta realizada."
+        except Exception as e:
             return False, [], str(e)
 
-    def buscar(self, texto):
+    def insertar(self, paciente, medico, consultorio, motivo):
         try:
-            return True, self.modelo.buscar(texto), "Búsqueda lista."
-        except ErrorApp as e:
+            cita = self._crear_cita(paciente, medico, consultorio, motivo)
+            nuevo_id = self.modelo.insertar(cita)
+            return True, [cita], f"Cita creada. ID: {nuevo_id}"
+        except Exception as e:
             return False, [], str(e)
 
-    def insertar(
-        self,
-        id_paciente,
-        id_medico,
-        id_consultorio,
-        motivo
-    ):
+    def actualizar(self, id_val, paciente, medico, consultorio, motivo):
         try:
-            entidad = _construir_cita(
-                id_paciente,
-                id_medico,
-                id_consultorio,
-                motivo
+            cita = self._crear_cita(
+                paciente, medico, consultorio, motivo, id_val
             )
-
-            nuevo_id = self.modelo.insertar(entidad)
-
-            payload = (
-                entidad.to_dict()
-                if hasattr(entidad, "to_dict")
-                else entidad
-            )
-
-            return True, [payload], f"Cita creada con ID {nuevo_id}."
-
-        except (ErrorApp, ValueError, TypeError) as e:
-            return False, [], str(e)
-
-    def actualizar(
-        self,
-        id_val,
-        id_paciente,
-        id_medico,
-        id_consultorio,
-        motivo
-    ):
-        try:
-            entidad = _construir_cita(
-                id_paciente,
-                id_medico,
-                id_consultorio,
-                motivo,
-                id_cita=id_val
-            )
-
-            self.modelo.actualizar(entidad)
-
-            payload = (
-                entidad.to_dict()
-                if hasattr(entidad, "to_dict")
-                else entidad
-            )
-
-            return True, [payload], f"Cita {id_val} actualizada."
-
-        except (ErrorApp, ValueError, TypeError) as e:
+            self.modelo.actualizar(cita)
+            return True, [cita], "Cita actualizada."
+        except Exception as e:
             return False, [], str(e)
 
     def eliminar(self, id_val):
         try:
             self.modelo.eliminar(id_val)
-            return True, [], f"Cita {id_val} eliminada."
-        except ErrorApp as e:
+            return True, [], "Cita eliminada."
+        except Exception as e:
             return False, [], str(e)
 
     def contar(self):
         try:
             total = self.modelo.contar()
-            return True, [{"total_citas": total}], f"Total de citas: {total}"
-        except ErrorApp as e:
+            return True, [{"total_citas": total}], f"Total: {total}"
+        except Exception as e:
             return False, [], str(e)

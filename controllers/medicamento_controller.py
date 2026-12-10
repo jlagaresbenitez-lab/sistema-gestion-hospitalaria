@@ -1,90 +1,75 @@
+
 from models.modelos_7 import MedicamentoModelo
-from utils.exceptions import ErrorApp
+from controllers.base_controller import BaseController
 
 try:
     from models.medicamento import Medicamento
-except ModuleNotFoundError:
-    try:
-        from models.modelos_7 import Medicamento
-    except ImportError:
-        Medicamento = None
+except ImportError:
+    Medicamento = None
 
 
-def _construir_medicamento(
-    nombre: str,
-    presentacion: str,
-    stock: int = 0,
-    precio_unitario: float = 0.0,
-    id_medicamento: int | None = None,
-):
-    if Medicamento is not None:
-        if id_medicamento is None:
-            return Medicamento(nombre, presentacion, stock, precio_unitario)
-        return Medicamento(nombre, presentacion, stock, precio_unitario, id_medicamento=id_medicamento)
-    data = {
-        "nombre": nombre,
-        "presentacion": presentacion,
-        "stock": stock,
-        "precio_unitario": precio_unitario,
-    }
-    if id_medicamento is not None:
-        data["id_medicamento"] = id_medicamento
-    return data
-
-
-class MedicamentoController:
-    """Controlador del módulo Medicamentos (7 operaciones)."""
+class MedicamentoController(BaseController):
 
     def __init__(self):
-        self.modelo = MedicamentoModelo()
+        super().__init__(MedicamentoModelo())
 
-    def listar(self):
-        try:
-            return True, self.modelo.listar(), "Medicamentos listados."
-        except ErrorApp as e:
-            return False, [], str(e)
+    def _crear(self, nombre, presentacion, stock, precio, id_val=None):
+        datos = {
+            "nombre": nombre,
+            "presentacion": presentacion,
+            "stock": stock,
+            "precio_unitario": precio
+        }
 
-    def obtener(self, id_val: int):
+        if id_val is not None:
+            datos["id_medicamento"] = id_val
+
+        if Medicamento is not None:
+            return Medicamento(
+                nombre,
+                presentacion,
+                stock,
+                precio,
+                **({"id_medicamento": id_val} if id_val is not None else {})
+            )
+
+        return datos
+
+    def obtener(self, id_val):
         try:
             dato = self.modelo.obtener(id_val)
-            return True, [dato] if dato else [], "Consulta por ID de medicamento lista."
-        except ErrorApp as e:
+            return True, [dato] if dato else [], "Consulta realizada."
+        except Exception as e:
             return False, [], str(e)
 
-    def buscar(self, texto: str):
+    def insertar(self, nombre, presentacion, stock=0, precio_unitario=0.0):
         try:
-            return True, self.modelo.buscar(texto), "Búsqueda de medicamentos lista."
-        except ErrorApp as e:
+            dato = self._crear(nombre, presentacion, stock, precio_unitario)
+            nuevo_id = self.modelo.insertar(dato)
+            return True, [dato], f"Medicamento creado. ID: {nuevo_id}"
+        except Exception as e:
             return False, [], str(e)
 
-    def insertar(self, nombre: str, presentacion: str, stock: int = 0, precio_unitario: float = 0.0):
+    def actualizar(self, id_val, nombre, presentacion, stock=0, precio_unitario=0.0):
         try:
-            entidad = _construir_medicamento(nombre, presentacion, stock, precio_unitario)
-            nuevo_id = self.modelo.insertar(entidad)
-            payload = entidad.to_dict() if hasattr(entidad, "to_dict") else entidad
-            return True, [payload], f"Medicamento creado con ID {nuevo_id}: {entidad}"
-        except (ErrorApp, ValueError, TypeError) as e:
+            dato = self._crear(
+                nombre, presentacion, stock, precio_unitario, id_val
+            )
+            self.modelo.actualizar(dato)
+            return True, [dato], "Medicamento actualizado."
+        except Exception as e:
             return False, [], str(e)
 
-    def actualizar(self, id_val: int, nombre: str, presentacion: str, stock: int = 0, precio_unitario: float = 0.0):
-        try:
-            entidad = _construir_medicamento(nombre, presentacion, stock, precio_unitario, id_medicamento=id_val)
-            self.modelo.actualizar(entidad)
-            payload = entidad.to_dict() if hasattr(entidad, "to_dict") else entidad
-            return True, [payload], f"Medicamento {id_val} actualizado: {entidad}"
-        except (ErrorApp, ValueError, TypeError) as e:
-            return False, [], str(e)
-
-    def eliminar(self, id_val: int):
+    def eliminar(self, id_val):
         try:
             self.modelo.eliminar(id_val)
-            return True, [], f"Medicamento {id_val} eliminado."
-        except ErrorApp as e:
+            return True, [], "Medicamento eliminado."
+        except Exception as e:
             return False, [], str(e)
 
     def contar(self):
         try:
             total = self.modelo.contar()
-            return True, [{"total_medicamentos": total}], f"Total de medicamentos: {total}"
-        except ErrorApp as e:
+            return True, [{"total_medicamentos": total}], f"Total: {total}"
+        except Exception as e:
             return False, [], str(e)

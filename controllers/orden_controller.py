@@ -1,127 +1,81 @@
+
 from models.modelos_7 import OrdenModelo
-from utils.exceptions import ErrorApp
+from controllers.base_controller import BaseController
 
 try:
     from models.orden import Orden
-except ModuleNotFoundError:
-    try:
-        from models.modelos_7 import Orden
-    except ImportError:
-        Orden = None
+except ImportError:
+    Orden = None
 
 
-def _construir_orden(
-    id_paciente: int,
-    id_medico: int,
-    tipo_orden: str = "Médica",
-    estado: str = "Pendiente",
-    observacion: str = "",
-    id_orden: int | None = None,
-):
-    if Orden is not None:
-        if id_orden is None:
-            return Orden(id_paciente, id_medico, tipo_orden, estado, observacion)
-        return Orden(
-            id_paciente,
-            id_medico,
-            tipo_orden,
-            estado,
-            observacion,
-            id_orden=id_orden,
-        )
-    data = {
-        "id_paciente": id_paciente,
-        "id_medico": id_medico,
-        "tipo_orden": tipo_orden,
-        "estado": estado,
-        "observacion": observacion,
-    }
-    if id_orden is not None:
-        data["id_orden"] = id_orden
-    return data
-
-
-class OrdenController:
-    """Controlador del módulo Órdenes (7 operaciones)."""
+class OrdenController(BaseController):
 
     def __init__(self):
-        self.modelo = OrdenModelo()
+        super().__init__(OrdenModelo())
 
-    def listar(self):
-        try:
-            return True, self.modelo.listar(), "Órdenes listadas."
-        except ErrorApp as e:
-            return False, [], str(e)
+    def _crear(self, paciente, medico, tipo, estado, observacion, id_val=None):
+        datos = {
+            "id_paciente": paciente,
+            "id_medico": medico,
+            "tipo_orden": tipo,
+            "estado": estado,
+            "observacion": observacion
+        }
 
-    def obtener(self, id_val: int):
+        if id_val is not None:
+            datos["id_orden"] = id_val
+
+        if Orden is not None:
+            return Orden(
+                paciente,
+                medico,
+                tipo,
+                estado,
+                observacion,
+                **({"id_orden": id_val} if id_val is not None else {})
+            )
+
+        return datos
+
+    def obtener(self, id_val):
         try:
             dato = self.modelo.obtener(id_val)
-            return True, [dato] if dato else [], "Consulta por ID de orden lista."
-        except ErrorApp as e:
+            return True, [dato] if dato else [], "Consulta realizada."
+        except Exception as e:
             return False, [], str(e)
 
-    def buscar(self, texto: str):
+    def insertar(self, id_paciente, id_medico, tipo_orden="Médica",
+                 estado="Pendiente", observacion=""):
         try:
-            return True, self.modelo.buscar(texto), "Búsqueda de órdenes lista."
-        except ErrorApp as e:
-            return False, [], str(e)
-
-    def insertar(
-        self,
-        id_paciente: int,
-        id_medico: int,
-        tipo_orden: str = "Médica",
-        estado: str = "Pendiente",
-        observacion: str = "",
-    ):
-        try:
-            entidad = _construir_orden(
-                id_paciente,
-                id_medico,
-                tipo_orden,
-                estado,
-                observacion,
+            dato = self._crear(
+                id_paciente, id_medico, tipo_orden, estado, observacion
             )
-            nuevo_id = self.modelo.insertar(entidad)
-            payload = entidad.to_dict() if hasattr(entidad, "to_dict") else entidad
-            return True, [payload], f"Orden creada con ID {nuevo_id}: {entidad}"
-        except (ErrorApp, ValueError, TypeError) as e:
+            nuevo_id = self.modelo.insertar(dato)
+            return True, [dato], f"Orden creada. ID: {nuevo_id}"
+        except Exception as e:
             return False, [], str(e)
 
-    def actualizar(
-        self,
-        id_val: int,
-        id_paciente: int,
-        id_medico: int,
-        tipo_orden: str = "Médica",
-        estado: str = "Pendiente",
-        observacion: str = "",
-    ):
+    def actualizar(self, id_val, id_paciente, id_medico, tipo_orden="Médica",
+                   estado="Pendiente", observacion=""):
         try:
-            entidad = _construir_orden(
-                id_paciente,
-                id_medico,
-                tipo_orden,
-                estado,
-                observacion,
-                id_orden=id_val,
+            dato = self._crear(
+                id_paciente, id_medico, tipo_orden, estado, observacion, id_val
             )
-            self.modelo.actualizar(entidad)
-            payload = entidad.to_dict() if hasattr(entidad, "to_dict") else entidad
-            return True, [payload], f"Orden {id_val} actualizada: {entidad}"
-        except (ErrorApp, ValueError, TypeError) as e:
+            self.modelo.actualizar(dato)
+            return True, [dato], "Orden actualizada."
+        except Exception as e:
             return False, [], str(e)
 
-    def eliminar(self, id_val: int):
+    def eliminar(self, id_val):
         try:
             self.modelo.eliminar(id_val)
-            return True, [], f"Orden {id_val} eliminada."
-        except ErrorApp as e:
+            return True, [], "Orden eliminada."
+        except Exception as e:
             return False, [], str(e)
 
     def contar(self):
         try:
             total = self.modelo.contar()
-            return True, [{"total_ordenes": total}], f"Total de órdenes: {total}"
-        except ErrorApp as e:
+            return True, [{"total_ordenes": total}], f"Total: {total}"
+        except Exception as e:
             return False, [], str(e)
