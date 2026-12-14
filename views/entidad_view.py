@@ -1,8 +1,9 @@
-class DetalleOrdenView:
-    """Vista de consola para el módulo Detalle de Órdenes (7 acciones)."""
+
+class EntidadView:
+    """Vista de consola para el módulo Entidades (7 acciones)."""
 
     def menu(self) -> str:
-        print("\n--- DETALLE DE ÓRDENES ---")
+        print("\n--- ENTIDADES ---")
         print("1. Listar")
         print("2. Obtener por ID")
         print("3. Buscar")
@@ -24,18 +25,19 @@ class DetalleOrdenView:
             print(fila)
 
     def pedir_id(self) -> str:
-        return input("ID detalle: ").strip()
+        return input("ID entidad: ").strip()
 
     def pedir_texto(self) -> str:
-        return input("Texto a buscar: ").strip()
+        return input("Nombre o ID a buscar: ").strip()
 
     def pedir_datos(self, con_id: bool = False) -> dict:
-        datos: dict[str, str] = {}
+        datos = {}
+
         if con_id:
-            datos["id_val"] = input("ID detalle a actualizar: ").strip()
-        datos["id_orden"] = input("ID orden: ").strip()
-        datos["id_servicio"] = input("ID servicio: ").strip()
-        cantidad = input("Cantidad (1 por defecto): ").strip()
-        datos["cantidad"] = cantidad if cantidad else "1"
-        datos["observacion"] = input("Observación: ").strip()
+            datos["id_val"] = input("ID entidad a actualizar: ").strip()
+
+        datos["nombre"] = input("Nombre: ").strip()
+        activo = input("¿Está activa? (s/n): ").strip().lower()
+        datos["activo"] = "1" if activo in ("s", "si", "sí", "1") else "0"
+
         return datos

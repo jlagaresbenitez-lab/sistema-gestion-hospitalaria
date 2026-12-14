@@ -1,21 +1,23 @@
 
 import hashlib
 import secrets
+import hmac
+from decimal import Decimal
 
 from models.database import DatabaseConnection
-from utils.exceptions import ErrorApp
 
 
 class ModeloBase:
+
     tabla = ""
-    clave = ""
+    pk = ""
     campos = ()
-    campos_busqueda = ()
+    buscar_por = ()
 
     def __init__(self):
         self.db = DatabaseConnection()
 
-    def ejecutar(self, sql, parametros=(), consulta=False, uno=False):
+    def ejecutar(self, sql, parametros=(), consulta=False):
         conexion = cursor = None
         try:
             conexion = self.db.conectar()
@@ -23,15 +25,15 @@ class ModeloBase:
             cursor.execute(sql, parametros)
 
             if consulta:
-                return cursor.fetchone() if uno else cursor.fetchall()
+                return cursor.fetchall()
 
             conexion.commit()
-            return cursor.lastrowid or True
+            return cursor.lastrowid
 
-        except Exception as e:
-            if conexion and conexion.is_connected():
+        except Exception:
+            if conexion:
                 conexion.rollback()
-            raise ErrorApp(f"Error en {self.tabla}: {e}") from e
+            raise
 
         finally:
             if cursor:
@@ -41,152 +43,240 @@ class ModeloBase:
 
     def listar(self):
         return self.ejecutar(
-            f"SELECT * FROM {self.tabla}", consulta=True
+            f"SELECT * FROM {self.tabla}",
+            consulta=True
         )
 
     def obtener(self, id_val):
-        return self.ejecutar(
-            f"SELECT * FROM {self.tabla} WHERE {self.clave}=%s",
-            (id_val,), True, True
+        resultado = self.ejecutar(
+            f"SELECT * FROM {self.tabla} WHERE {self.pk} = %s",
+            (id_val,),
+            consulta=True
         )
+        return resultado[0] if resultado else None
 
     def buscar(self, texto):
         condiciones = " OR ".join(
-            f"CAST({c} AS CHAR) LIKE %s"
-            for c in self.campos_busqueda
+            f"CAST({campo} AS CHAR) LIKE %s"
+            for campo in self.buscar_por
         )
-        valores = tuple(
-            f"%{texto}%" for _ in self.campos_busqueda
+
+        if not condiciones:
+            return []
+
+        parametros = tuple(
+            f"%{texto}%" for _ in self.buscar_por
         )
 
         return self.ejecutar(
             f"SELECT * FROM {self.tabla} WHERE {condiciones}",
-            valores, True
+            parametros,
+            consulta=True
         )
 
-    def insertar(self, entidad):
-        d = entidad if isinstance(entidad, dict) else entidad.to_dict()
-        columnas = ", ".join(self.campos)
-        marcas = ", ".join(["%s"] * len(self.campos))
+    def insertar(self, datos):
+        campos = list(datos.keys())
+        columnas = ", ".join(campos)
+        marcadores = ", ".join(["%s"] * len(campos))
 
-        return self.ejecutar(
-            f"INSERT INTO {self.tabla} ({columnas}) VALUES ({marcas})",
-            tuple(d[c] for c in self.campos)
+        sql = (
+            f"INSERT INTO {self.tabla} "
+            f"({columnas}) VALUES ({marcadores})"
         )
 
-    def actualizar(self, entidad):
-        d = entidad if isinstance(entidad, dict) else entidad.to_dict()
-        cambios = ", ".join(f"{c}=%s" for c in self.campos)
-        valores = tuple(d[c] for c in self.campos) + (d[self.clave],)
+        return self.ejecutar(sql, tuple(datos.values()))
+
+    def actualizar(self, datos):
+        valores = dict(datos)
+        id_val = valores.pop(self.pk)
+
+        asignaciones = ", ".join(
+            f"{campo} = %s" for campo in valores
+        )
+
+        sql = (
+            f"UPDATE {self.tabla} SET {asignaciones} "
+            f"WHERE {self.pk} = %s"
+        )
 
         return self.ejecutar(
-            f"UPDATE {self.tabla} SET {cambios} WHERE {self.clave}=%s",
-            valores
+            sql,
+            tuple(valores.values()) + (id_val,)
         )
 
     def eliminar(self, id_val):
         return self.ejecutar(
-            f"DELETE FROM {self.tabla} WHERE {self.clave}=%s",
+            f"DELETE FROM {self.tabla} WHERE {self.pk} = %s",
             (id_val,)
         )
 
     def contar(self):
         resultado = self.ejecutar(
             f"SELECT COUNT(*) AS total FROM {self.tabla}",
-            consulta=True, uno=True
+            consulta=True
         )
-        return resultado["total"]
+        return resultado[0]["total"]
+
+
+class EntidadModelo(ModeloBase):
+    tabla = "entidades"
+    pk = "id_entidad"
+    buscar_por = ("nombre",)
+
+
+class PacienteModelo(ModeloBase):
+    tabla = "pacientes"
+    pk = "id_paciente"
+    buscar_por = ("nombre", "apellido", "documento")
 
 
 class CitaModelo(ModeloBase):
     tabla = "citas"
-    clave = "id_cita"
-    campos = ("id_paciente", "id_medico", "id_consultorio", "motivo")
-    campos_busqueda = ("id_cita", "motivo")
+    pk = "id_cita"
+    buscar_por = ("estado", "motivo")
 
 
 class ConsultorioModelo(ModeloBase):
     tabla = "consultorios"
-    clave = "id_consultorio"
-    campos = ("numero", "piso", "especialidad", "estado")
-    campos_busqueda = ("id_consultorio", "numero", "especialidad")
+    pk = "id_consultorio"
+    buscar_por = ("nombre", "ubicacion")
 
 
 class DetalleOrdenModelo(ModeloBase):
     tabla = "detalle_orden"
-    clave = "id_detalle_orden"
-    campos = ("id_orden", "id_servicio", "cantidad", "observacion")
-    campos_busqueda = ("id_detalle_orden", "id_orden", "id_servicio")
+    pk = "id_detalle_orden"
+    buscar_por = ("observacion",)
 
 
 class MedicamentoModelo(ModeloBase):
     tabla = "medicamentos"
-    clave = "id_medicamento"
-    campos = ("nombre", "presentacion", "stock", "precio_unitario")
-    campos_busqueda = ("id_medicamento", "nombre", "presentacion")
+    pk = "id_medicamento"
+    buscar_por = ("nombre", "descripcion")
 
 
 class MedicoModelo(ModeloBase):
     tabla = "medicos"
-    clave = "id_medico"
-    campos = ("nombre", "especialidad", "registro_medico", "telefono", "estado")
-    campos_busqueda = ("id_medico", "nombre", "especialidad", "registro_medico")
+    pk = "id_medico"
+    buscar_por = ("nombre", "apellido", "especialidad")
 
 
 class OrdenModelo(ModeloBase):
     tabla = "ordenes"
-    clave = "id_orden"
-    campos = ("id_paciente", "id_medico", "tipo_orden", "estado", "observacion")
-    campos_busqueda = ("id_orden", "id_paciente", "id_medico", "tipo_orden")
+    pk = "id_orden"
+    buscar_por = ("tipo_orden", "estado", "observacion")
+
+    def listar_por_fechas(self, inicio, fin):
+        return self.ejecutar(
+            """
+            SELECT *
+            FROM ordenes
+            WHERE DATE(fecha) BETWEEN %s AND %s
+            ORDER BY fecha DESC
+            """,
+            (inicio, fin),
+            consulta=True
+        )
+
+    def obtener_detalles(self, id_orden):
+        return self.ejecutar(
+            """
+            SELECT *
+            FROM detalle_orden
+            WHERE id_orden = %s
+            ORDER BY id_detalle_orden
+            """,
+            (id_orden,),
+            consulta=True
+        )
 
     def registrar_con_detalles(self, orden, detalles):
-        def operacion(cursor):
-            columnas = ", ".join(self.campos)
-            marcas = ", ".join(["%s"] * len(self.campos))
-            valores = tuple(orden[c] for c in self.campos)
+        if not detalles:
+            raise ValueError("La orden debe tener al menos un detalle.")
+
+        conexion = cursor = None
+
+        try:
+            conexion = self.db.conectar()
+            cursor = conexion.cursor(dictionary=True)
 
             cursor.execute(
-                f"INSERT INTO ordenes ({columnas}) VALUES ({marcas})",
-                valores
+                """
+                INSERT INTO ordenes
+                (id_paciente, id_medico, tipo_orden, estado, observacion)
+                VALUES (%s, %s, %s, %s, %s)
+                """,
+                (
+                    orden["id_paciente"],
+                    orden["id_medico"],
+                    orden["tipo_orden"],
+                    orden["estado"],
+                    orden["observacion"]
+                )
             )
 
             id_orden = cursor.lastrowid
+            total = Decimal("0.00")
 
             for detalle in detalles:
-                d = detalle if isinstance(detalle, dict) else detalle.to_dict()
+                cursor.execute(
+                    """
+                    SELECT precio
+                    FROM servicios
+                    WHERE id_servicio = %s
+                    """,
+                    (detalle["id_servicio"],)
+                )
+
+                servicio = cursor.fetchone()
+
+                if not servicio:
+                    raise ValueError(
+                        f"No existe el servicio "
+                        f"{detalle['id_servicio']}."
+                    )
+
+                precio = Decimal(str(servicio["precio"]))
+                cantidad = int(detalle["cantidad"])
+
+                if cantidad <= 0:
+                    raise ValueError("La cantidad debe ser mayor que cero.")
+
+                subtotal = precio * cantidad
+                total += subtotal
 
                 cursor.execute(
-                    """INSERT INTO detalle_orden
-                    (id_orden, id_servicio, cantidad, observacion)
-                    VALUES (%s, %s, %s, %s)""",
+                    """
+                    INSERT INTO detalle_orden
+                    (id_orden, id_servicio, cantidad,
+                     precio_unitario, subtotal, observacion)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    """,
                     (
                         id_orden,
-                        d["id_servicio"],
-                        d["cantidad"],
-                        d["observacion"]
+                        detalle["id_servicio"],
+                        cantidad,
+                        precio,
+                        subtotal,
+                        detalle.get("observacion", "")
                     )
                 )
 
+            cursor.execute(
+                """
+                UPDATE ordenes
+                SET total = %s
+                WHERE id_orden = %s
+                """,
+                (total, id_orden)
+            )
+
+            conexion.commit()
             return id_orden
 
-        return self.db.ejecutar_transaccion(operacion)
-
-
-class UsuarioModelo:
-
-    def __init__(self):
-        self.db = DatabaseConnection()
-
-    def contar_usuarios(self):
-        conexion = cursor = None
-        try:
-            conexion = self.db.conectar()
-            cursor = conexion.cursor()
-            cursor.execute("SELECT COUNT(*) FROM usuarios")
-            return cursor.fetchone()[0]
-
-        except Exception as e:
-            raise ErrorApp(f"Error al consultar usuarios: {e}")
+        except Exception:
+            if conexion:
+                conexion.rollback()
+            raise
 
         finally:
             if cursor:
@@ -194,42 +284,54 @@ class UsuarioModelo:
             if conexion and conexion.is_connected():
                 conexion.close()
 
-    def crear_usuario(self, nombre, usuario, password, rol="Empleado"):
-        conexion = cursor = None
 
+class UsuarioModelo:
+
+    ITERACIONES = 310000
+
+    def __init__(self):
+        self.db = DatabaseConnection()
+
+    def _crear_hash(self, password, salt):
+        return hashlib.pbkdf2_hmac(
+            "sha256",
+            password.encode("utf-8"),
+            bytes.fromhex(salt),
+            self.ITERACIONES
+        ).hex()
+
+    def crear_usuario(self, nombre, usuario, password, rol="Empleado"):
         if not nombre.strip() or not usuario.strip() or not password:
-            raise ErrorApp("Todos los campos son obligatorios.")
+            raise ValueError("Todos los campos son obligatorios.")
 
         if rol not in ("Administrador", "Empleado"):
-            raise ErrorApp("El rol seleccionado no es válido.")
+            raise ValueError("El rol seleccionado no es válido.")
+
+        salt = secrets.token_hex(16)
+        password_hash = self._crear_hash(password, salt)
+
+        conexion = cursor = None
 
         try:
-            salt = secrets.token_bytes(16)
-
-            clave = hashlib.pbkdf2_hmac(
-                "sha256",
-                password.encode(),
-                salt,
-                310000
-            ).hex()
-
             conexion = self.db.conectar()
             cursor = conexion.cursor()
 
             cursor.execute(
-                """INSERT INTO usuarios
+                """
+                INSERT INTO usuarios
+                (nombre, usuario, password_hash, salt, rol, estado)
+                VALUES (%s, %s, %s, %s, %s, 'Activo')
+                """,
                 (nombre, usuario, password_hash, salt, rol)
-                VALUES (%s, %s, %s, %s, %s)""",
-                (nombre.strip(), usuario.strip(), clave, salt.hex(), rol)
             )
 
             conexion.commit()
-            return True
+            return cursor.lastrowid
 
-        except Exception as e:
-            if conexion and conexion.is_connected():
+        except Exception:
+            if conexion:
                 conexion.rollback()
-            raise ErrorApp(f"Error al crear usuario: {e}")
+            raise
 
         finally:
             if cursor:
@@ -245,34 +347,49 @@ class UsuarioModelo:
             cursor = conexion.cursor(dictionary=True)
 
             cursor.execute(
-                """SELECT * FROM usuarios
-                WHERE usuario=%s AND estado='Activo'""",
+                """
+                SELECT *
+                FROM usuarios
+                WHERE usuario = %s AND estado = 'Activo'
+                """,
                 (usuario,)
             )
 
-            dato = cursor.fetchone()
+            datos = cursor.fetchone()
 
-            if not dato:
+            if not datos:
                 return None
 
-            salt = bytes.fromhex(dato["salt"])
+            hash_ingresado = self._crear_hash(
+                password,
+                datos["salt"]
+            )
 
-            clave = hashlib.pbkdf2_hmac(
-                "sha256",
-                password.encode(),
-                salt,
-                310000
-            ).hex()
-
-            if secrets.compare_digest(clave, dato["password_hash"]):
-                dato.pop("password_hash", None)
-                dato.pop("salt", None)
-                return dato
+            if hmac.compare_digest(
+                hash_ingresado,
+                datos["password_hash"]
+            ):
+                datos.pop("password_hash", None)
+                datos.pop("salt", None)
+                return datos
 
             return None
 
-        except Exception as e:
-            raise ErrorApp(f"Error de autenticación: {e}")
+        finally:
+            if cursor:
+                cursor.close()
+            if conexion and conexion.is_connected():
+                conexion.close()
+
+    def contar_usuarios(self):
+        conexion = cursor = None
+
+        try:
+            conexion = self.db.conectar()
+            cursor = conexion.cursor()
+
+            cursor.execute("SELECT COUNT(*) FROM usuarios")
+            return cursor.fetchone()[0]
 
         finally:
             if cursor:

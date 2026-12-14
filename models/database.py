@@ -16,16 +16,17 @@ class DatabaseConnection:
                 user=Config.DB_USER,
                 password=Config.DB_PASSWORD,
                 database=Config.DB_NAME,
-                connection_timeout=5
+                connection_timeout=10,
+                autocommit=False
             )
+
         except Error as exc:
             raise BaseDatosError(
                 f"No se pudo conectar a MySQL: {exc}"
             ) from exc
 
     def ejecutar_transaccion(self, operacion):
-        conexion = None
-        cursor = None
+        conexion = cursor = None
 
         try:
             conexion = self.conectar()
@@ -53,18 +54,19 @@ class DatabaseConnection:
                 conexion.close()
 
     def ejecutar_sp(self, nombre_sp, parametros=()):
-        conexion = None
-        cursor = None
+        conexion = cursor = None
 
         try:
             conexion = self.conectar()
             cursor = conexion.cursor(dictionary=True)
+
             cursor.callproc(nombre_sp, parametros)
 
             resultados = []
 
             for resultado in cursor.stored_results():
                 resultados.extend(resultado.fetchall())
+                resultado.close()
 
             conexion.commit()
             return resultados

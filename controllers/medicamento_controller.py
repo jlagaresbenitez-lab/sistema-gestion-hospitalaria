@@ -2,38 +2,11 @@
 from models.modelos_7 import MedicamentoModelo
 from controllers.base_controller import BaseController
 
-try:
-    from models.medicamento import Medicamento
-except ImportError:
-    Medicamento = None
-
 
 class MedicamentoController(BaseController):
 
     def __init__(self):
         super().__init__(MedicamentoModelo())
-
-    def _crear(self, nombre, presentacion, stock, precio, id_val=None):
-        datos = {
-            "nombre": nombre,
-            "presentacion": presentacion,
-            "stock": stock,
-            "precio_unitario": precio
-        }
-
-        if id_val is not None:
-            datos["id_medicamento"] = id_val
-
-        if Medicamento is not None:
-            return Medicamento(
-                nombre,
-                presentacion,
-                stock,
-                precio,
-                **({"id_medicamento": id_val} if id_val is not None else {})
-            )
-
-        return datos
 
     def obtener(self, id_val):
         try:
@@ -44,19 +17,29 @@ class MedicamentoController(BaseController):
 
     def insertar(self, nombre, presentacion, stock=0, precio_unitario=0.0):
         try:
-            dato = self._crear(nombre, presentacion, stock, precio_unitario)
-            nuevo_id = self.modelo.insertar(dato)
-            return True, [dato], f"Medicamento creado. ID: {nuevo_id}"
+            datos = {
+                "nombre": nombre,
+                "presentacion": presentacion,
+                "stock": stock,
+                "precio_unitario": precio_unitario
+            }
+            nuevo_id = self.modelo.insertar(datos)
+            datos["id_medicamento"] = nuevo_id
+            return True, [datos], f"Medicamento creado. ID: {nuevo_id}"
         except Exception as e:
             return False, [], str(e)
 
     def actualizar(self, id_val, nombre, presentacion, stock=0, precio_unitario=0.0):
         try:
-            dato = self._crear(
-                nombre, presentacion, stock, precio_unitario, id_val
-            )
-            self.modelo.actualizar(dato)
-            return True, [dato], "Medicamento actualizado."
+            datos = {
+                "id_medicamento": id_val,
+                "nombre": nombre,
+                "presentacion": presentacion,
+                "stock": stock,
+                "precio_unitario": precio_unitario
+            }
+            self.modelo.actualizar(datos)
+            return True, [datos], "Medicamento actualizado."
         except Exception as e:
             return False, [], str(e)
 
